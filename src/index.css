@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Phones lying on their side */
+@custom-variant short (@media (max-height: 480px));
+
 @layer base {
   :root {
     --font-display: 'Chakra Petch', sans-serif;
@@ -34,6 +37,22 @@
   text-shadow:
     0 2px 0 rgba(7, 10, 18, 0.92),
     0 4px 12px rgba(0, 0, 0, 0.72);
+}
+
+/* Darkens the part of the title screen where the menu sits: the left, or the bottom on upright phones */
+.title-shade {
+  background: linear-gradient(
+    94deg,
+    rgba(7, 11, 18, 0.88) 0%,
+    rgba(7, 11, 18, 0.62) 30%,
+    rgba(7, 11, 18, 0.12) 56%,
+    rgba(7, 11, 18, 0.02) 100%
+  );
+}
+@media (orientation: portrait) {
+  .title-shade {
+    background: linear-gradient(0deg, rgba(7, 11, 18, 0.92) 0, rgba(7, 11, 18, 0.74) 320px, transparent 480px);
+  }
 }
 
 /* Custom sleek scrollbar for C# code studio */

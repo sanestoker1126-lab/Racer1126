@@ -1,4 +1,16 @@
+import { RACE_MUSIC } from './gameAssets';
 import { SimEvent } from './types';
+
+/** Volume of the race music. Measured so that it sounds as loud as the engine at cruising speed. */
+const MUSIC_LEVEL = 1.7;
+
+/** Second of the track being heard after playing for `elapsed` seconds from `offset`. */
+export function musicPositionAfter(offset: number, elapsed: number): number {
+  const { loopStart, loopEnd } = RACE_MUSIC;
+  const position = offset + elapsed;
+  if (position < loopEnd) return position;
+  return loopStart + ((position - loopStart) % (loopEnd - loopStart));
+}
 
 export class RacingSoundEngine {
   private ctx: AudioContext | null = null;
@@ -12,12 +24,18 @@ export class RacingSoundEngine {
   private tireGain: GainNode | null = null;
   private turboOsc: OscillatorNode | null = null;
   private turboGain: GainNode | null = null;
+  private musicBuffer: AudioBuffer | null = null;
+  private musicRequested = false;
+  private musicWanted = false;
+  private music: { source: AudioBufferSourceNode; gain: GainNode; startedAt: number } | null = null;
+  /** Second of the track where the music starts, or goes on after a pause. */
+  private musicOffset = 0;
   private muted = false;
   private initialized = false;
 
   public unlock(): void {
     if (this.initialized) {
-      if (this.ctx && this.ctx.state === 'suspended') {
+      if (this.ctx && this.ctx.state !== 'running') {
         void this.ctx.resume();
       }
       return;
@@ -117,6 +135,79 @@ export class RacingSoundEngine {
 
   public isMuted(): boolean {
     return this.muted;
+  }
+
+  /** Silences everything while the page is hidden: another tab, another app or a locked phone. */
+  public setPageHidden(hidden: boolean): void {
+    const change = hidden ? this.ctx?.suspend() : this.ctx?.resume();
+    // A phone may refuse to bring the sound back by itself; then unlock() does it on the next start
+    change?.catch(() => {});
+  }
+
+  /** Plays the race music, going on from where it was paused. */
+  public playMusic(): void {
+    this.musicWanted = true;
+    this.loadMusic();
+    this.startMusic();
+  }
+
+  /** Fades the music out and remembers the place. */
+  public pauseMusic(fadeSeconds = 0.3): void {
+    this.musicWanted = false;
+    this.stopMusic(fadeSeconds);
+  }
+
+  /** The next playMusic() starts from the top. */
+  public rewindMusic(): void {
+    this.stopMusic(0.1);
+    this.musicOffset = 0;
+  }
+
+  private loadMusic(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.musicRequested) return;
+    this.musicRequested = true;
+    fetch(RACE_MUSIC.url)
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.arrayBuffer();
+      })
+      .then((file) => ctx.decodeAudioData(file))
+      .then((buffer) => {
+        this.musicBuffer = buffer;
+        if (this.musicWanted) this.startMusic();
+      })
+      .catch((error: unknown) => {
+        this.musicRequested = false; // the next race tries again
+        console.warn('No se pudo cargar la música; la carrera sigue sin ella.', error);
+      });
+  }
+
+  private startMusic(): void {
+    if (!this.ctx || !this.masterGain || !this.musicBuffer || this.music) return;
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.musicBuffer;
+    source.loop = true;
+    source.loopStart = RACE_MUSIC.loopStart;
+    source.loopEnd = RACE_MUSIC.loopEnd;
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(MUSIC_LEVEL, this.ctx.currentTime, 0.03);
+    source.connect(gain);
+    gain.connect(this.masterGain);
+    source.start(0, this.musicOffset);
+    this.music = { source, gain, startedAt: this.ctx.currentTime };
+  }
+
+  private stopMusic(fadeSeconds: number): void {
+    if (!this.ctx || !this.music) return;
+    const { source, gain, startedAt } = this.music;
+    const now = this.ctx.currentTime;
+    this.musicOffset = musicPositionAfter(this.musicOffset, now - startedAt);
+    gain.gain.setTargetAtTime(0, now, fadeSeconds / 4);
+    source.stop(now + fadeSeconds);
+    this.music = null;
   }
 
   public updateContinuous(
@@ -270,11 +361,13 @@ export class RacingSoundEngine {
       this.engineSubOsc?.stop();
       this.tireNoise?.stop();
       this.turboOsc?.stop();
+      this.music?.source.stop();
       void this.ctx?.close();
     } catch {
       // Ignore cleanup errors
     }
     this.ctx = null;
+    this.music = null;
     this.initialized = false;
   }
 }

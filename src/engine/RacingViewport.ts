@@ -6,7 +6,15 @@ import {
   extractRaceResult,
   stepSimulation,
 } from './hybridPhysics';
-import { buildTrackWorld, createKartRig, createTrafficRig, KartRig } from './sceneBuilders';
+import { ITEM_IMAGES, SKY_PANORAMAS } from './gameAssets';
+import {
+  buildTrackWorld,
+  createKartRig,
+  createMineModel,
+  createMissileModel,
+  createTrafficRig,
+  KartRig,
+} from './sceneBuilders';
 import { RacingSoundEngine } from './soundEngine';
 import { createTrackTextures } from './textures';
 import { sampleTrackAt } from './trackMath';
@@ -26,6 +34,8 @@ import {
   SimulationState,
   TrackId,
 } from './types';
+import { createSkyPanorama } from './worldDecor';
+import { disposeObjectTree, whenTextureReady } from './worldTextures';
 
 interface ParticleSlot {
   active: boolean;
@@ -81,6 +91,7 @@ export interface RacingViewportCallbacks {
   onHudUpdate: (hud: HudSnapshot) => void;
   onRaceFinish: (result: RaceResult) => void;
   onTogglePause: () => void;
+  onMuteChange: (muted: boolean) => void;
   onCameraChange?: (telemetry: CameraTelemetry) => void;
 }
 
@@ -114,11 +125,14 @@ export class RacingViewportController {
   private tuning: EngineTuning;
 
   private worldGroup: THREE.Group | null = null;
+  private skyPanorama: THREE.Mesh | null = null;
+  private seaMaterial: THREE.MeshLambertMaterial | null = null;
+  private seaDrift = 0;
   private itemBoxMeshes: THREE.Mesh[] = [];
   private kartRigs = new Map<string, KartRig>();
   private trafficRigs = new Map<string, THREE.Group>();
-  private projectileMeshes = new Map<string, THREE.Mesh>();
-  private hazardMeshes = new Map<string, THREE.Mesh>();
+  private projectileMeshes = new Map<string, THREE.Object3D>();
+  private hazardMeshes = new Map<string, THREE.Object3D>();
 
   // Pooled zero-GC particle ring buffer
   private readonly MAX_PARTICLES = 220;
@@ -151,23 +165,9 @@ export class RacingViewportController {
   private readonly _localQuat = new THREE.Quaternion();
   private readonly _localEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 
-  // Shared projectile / mine geometries
-  private shellGeo = new THREE.SphereGeometry(0.65, 12, 10);
-  private shellMat = new THREE.MeshStandardMaterial({
-    color: 0xef4444,
-    emissive: 0xdc2626,
-    emissiveIntensity: 0.9,
-    roughness: 0.25,
-    metalness: 0.4,
-  });
-  private mineGeo = new THREE.OctahedronGeometry(0.75, 0);
-  private mineMat = new THREE.MeshStandardMaterial({
-    color: 0xf97316,
-    emissive: 0xea580c,
-    emissiveIntensity: 0.8,
-    roughness: 0.3,
-    metalness: 0.65,
-  });
+  // Models copied for each missile / mine on the track (copies share geometry and materials)
+  private readonly missileModel = createMissileModel();
+  private mineModel = createMineModel(null);
 
   // Key, Analog Virtual Gamepad & Hardware Gamepad input state
   private keys = new Set<string>();
@@ -232,7 +232,7 @@ export class RacingViewportController {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(64, width / height, 0.3, 1200);
+    this.camera = new THREE.PerspectiveCamera(64, width / height, 0.3, 2600);
 
     // Warm key directional light + cool hemisphere sky/ground contrast
     this.dirLight = new THREE.DirectionalLight(0xfff1d6, 2.2);
@@ -352,6 +352,10 @@ export class RacingViewportController {
     this.clearSkidMarks();
     this.scene.add(this.skidInstMesh);
 
+    whenTextureReady(ITEM_IMAGES.scrap_mine, {}, (picture) => {
+      this.mineModel = createMineModel(picture);
+    });
+
     this.sim = createSimulation(this.trackId, this.tuning);
     this.rebuildWorldAndRigs();
     this.emitCameraTelemetry();
@@ -375,16 +379,21 @@ export class RacingViewportController {
   }
 
   private rebuildWorldAndRigs(): void {
+    // Free the previous race on the GPU too; otherwise every restart keeps its memory
     if (this.worldGroup) {
       this.scene.remove(this.worldGroup);
+      disposeObjectTree(this.worldGroup);
       this.worldGroup = null;
     }
+    this.skyPanorama = null;
     for (const rig of this.kartRigs.values()) {
       this.scene.remove(rig.root);
+      disposeObjectTree(rig.root);
     }
     this.kartRigs.clear();
     for (const tMesh of this.trafficRigs.values()) {
       this.scene.remove(tMesh);
+      disposeObjectTree(tMesh);
     }
     this.trafficRigs.clear();
 
@@ -401,10 +410,12 @@ export class RacingViewportController {
     const built = buildTrackWorld(this.sim.track, textures);
     this.worldGroup = built.worldGroup;
     this.itemBoxMeshes = built.itemBoxMeshes;
+    this.seaMaterial = built.seaMaterial;
     this.scene.add(this.worldGroup);
 
-    this.scene.background = new THREE.Color(built.skyColor);
-    this.scene.fog = new THREE.FogExp2(
+    const background = new THREE.Color(built.skyColor);
+    this.scene.background = background;
+    const fog = new THREE.FogExp2(
       built.fogColor,
       this.trackId === 'volcanic-overpass'
         ? 0.0021
@@ -412,6 +423,17 @@ export class RacingViewportController {
           ? 0.00125
           : 0.0015,
     );
+    this.scene.fog = fog;
+
+    const sky = SKY_PANORAMAS[this.trackId];
+    whenTextureReady(sky.url, { wrap: 'horizontal', mipmaps: false }, (picture) => {
+      if (this.worldGroup !== built.worldGroup) return; // the player already changed circuit
+      this.skyPanorama = createSkyPanorama(picture, sky, this.sim.track.samples[0].tangent);
+      built.worldGroup.add(this.skyPanorama);
+      built.basicBackdrop.visible = false;
+      background.setHex(sky.hazeHex);
+      fog.color.setHex(sky.hazeHex);
+    });
 
     // Rich golden-hour Jalisco afternoon lighting vs Volcanic Night vs Coastal
     if (this.trackId === 'volcanic-overpass') {
@@ -467,10 +489,12 @@ export class RacingViewportController {
       }
       this.keys.clear();
       this.touchInput = {};
+      this.sound.playMusic();
     } else {
       this.keys.clear();
       this.touchInput = {};
       this.sound.updateContinuous(0, 0.2, 1, false, false, false);
+      this.sound.pauseMusic();
     }
   }
 
@@ -487,6 +511,7 @@ export class RacingViewportController {
   }
 
   public resetRace(): void {
+    this.sound.rewindMusic();
     this.sim = createSimulation(this.trackId, this.tuning);
     this.rebuildWorldAndRigs();
   }
@@ -551,10 +576,10 @@ export class RacingViewportController {
     this.callbacks.onCameraChange?.(this.getCameraTelemetry());
   }
 
-  public toggleMute(): boolean {
+  public toggleMute(): void {
     const next = !this.sound.isMuted();
     this.sound.setMuted(next);
-    return next;
+    this.callbacks.onMuteChange(next);
   }
 
   public getTrackMinimapPoints(): Array<{ x: number; y: number }> {
@@ -625,6 +650,7 @@ export class RacingViewportController {
   };
 
   private onVisibilityChange = (): void => {
+    this.sound.setPageHidden(document.hidden);
     if (document.hidden) {
       this.keys.clear();
       this.touchInput = {};
@@ -1215,12 +1241,13 @@ export class RacingViewportController {
       activeProjIds.add(p.id);
       let mesh = this.projectileMeshes.get(p.id);
       if (!mesh) {
-        mesh = new THREE.Mesh(this.shellGeo, this.shellMat);
+        mesh = this.missileModel.clone();
         this.scene.add(mesh);
         this.projectileMeshes.set(p.id, mesh);
       }
-      mesh.position.set(p.worldPos.x, p.worldPos.y, p.worldPos.z);
-      mesh.rotation.y += dt * 14;
+      mesh.position.set(p.worldPos.x, p.worldPos.y + 0.35, p.worldPos.z);
+      this.alignToRoad(mesh, p.s);
+      mesh.rotateZ(p.life * 9);
     }
     for (const [id, mesh] of this.projectileMeshes) {
       if (!activeProjIds.has(id)) {
@@ -1235,12 +1262,13 @@ export class RacingViewportController {
       activeHazIds.add(h.id);
       let mesh = this.hazardMeshes.get(h.id);
       if (!mesh) {
-        mesh = new THREE.Mesh(this.mineGeo, this.mineMat);
+        mesh = this.mineModel.clone();
+        this.alignToRoad(mesh, h.s);
         this.scene.add(mesh);
         this.hazardMeshes.set(h.id, mesh);
       }
-      mesh.position.set(h.worldPos.x, h.worldPos.y + 0.25, h.worldPos.z);
-      mesh.rotation.y += dt * 4;
+      mesh.position.set(h.worldPos.x, h.worldPos.y, h.worldPos.z);
+      mesh.scale.setScalar(1 + Math.sin(h.life * 7) * 0.05);
     }
     for (const [id, mesh] of this.hazardMeshes) {
       if (!activeHazIds.has(id)) {
@@ -1248,6 +1276,28 @@ export class RacingViewportController {
         this.hazardMeshes.delete(id);
       }
     }
+  }
+
+  /** Points an object along the track, standing on the road even where it leans. */
+  private alignToRoad(object: THREE.Object3D, s: number): void {
+    const { bankedRight, bankedUp, tangent } = sampleTrackAt(this.sim.track, s);
+    this._basisX.set(-bankedRight.x, -bankedRight.y, -bankedRight.z);
+    this._basisY.set(bankedUp.x, bankedUp.y, bankedUp.z);
+    this._basisZ.set(tangent.x, tangent.y, tangent.z);
+    this._basisMat.makeBasis(this._basisX, this._basisY, this._basisZ);
+    object.quaternion.setFromRotationMatrix(this._basisMat);
+  }
+
+  /** Keeps the painted sky centred on the viewer, so its horizon stays at eye level. */
+  private syncSkyToCamera(): void {
+    this.skyPanorama?.position.copy(this.camera.position);
+  }
+
+  private driftSea(dt: number): void {
+    const picture = this.seaMaterial?.map;
+    if (!picture) return;
+    this.seaDrift = (this.seaDrift + dt * 0.012) % 1;
+    picture.offset.set(this.seaDrift, this.seaDrift);
   }
 
   private updateCamera(dt: number): void {
@@ -1418,6 +1468,7 @@ export class RacingViewportController {
         this.spawnParticles(evt.worldPos.x, evt.worldPos.y + 0.4, evt.worldPos.z, 12, 0x38bdf8, 10, 1.0);
       } else if (evt.type === 'race_finish' && this.phase === 'playing') {
         this.phase = 'gameover';
+        this.sound.pauseMusic(2);
         this.callbacks.onRaceFinish(extractRaceResult(this.sim));
       }
     }
@@ -1474,7 +1525,7 @@ export class RacingViewportController {
         p.gear,
         p.isBoosting || p.miniTurboTimer > 0,
         p.isDrifting,
-        true,
+        this.phase === 'playing', // false on the frame that crosses the finish line
         p.tireSlip,
         p.turboSpool,
       );
@@ -1500,9 +1551,11 @@ export class RacingViewportController {
       this.syncMeshesToSim(rawDt);
       this.stepParticles(rawDt);
       this.stepCrystalEffects(rawDt);
+      this.driftSea(rawDt);
       this.updateCamera(rawDt);
     }
 
+    this.syncSkyToCamera();
     this.renderer.render(this.scene, this.camera);
 
     // Throttle React HUD updates to <= 12Hz so React never thrashes the 60fps loop

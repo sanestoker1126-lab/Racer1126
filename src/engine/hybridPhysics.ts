@@ -611,7 +611,7 @@ export function triggerItemUse(state: SimulationState, kart: KartState): void {
       worldPos: w.pos,
     });
     if (kart.isPlayer) {
-      state.lastBannerText = 'CAPARAZÓN BUSCADOR LANZADO';
+      state.lastBannerText = 'MISIL BUSCADOR LANZADO';
       state.lastBannerTone = 'item';
       state.lastBannerTimer = 1.5;
     }
@@ -1133,7 +1133,7 @@ export function stepSimulation(
         if (kart.isPlayer && !isAttractMode) {
           const itemLabels: Record<ItemType, string> = {
             none: '',
-            homing_shell: 'PODER: CAPARAZÓN BUSCADOR',
+            homing_shell: 'PODER: MISIL BUSCADOR',
             scrap_mine: 'PODER: MINA DE CHATARRA',
             armor_shield: 'PODER: ESCUDO DE CHOQUE',
             star_overdrive: 'PODER: SOBREVOLTAJE ESTELAR',
@@ -1624,7 +1624,7 @@ export function stepSimulation(
         Math.abs(p.lateral - k.lateral) < 2.25
       ) {
         const attacker = state.karts.find((a) => a.id === p.ownerId) ?? null;
-        applyWreck(state, k, attacker, 'DERRIBO POR CAPARAZÓN');
+        applyWreck(state, k, attacker, 'DERRIBO POR MISIL');
         hit = true;
         break;
       }

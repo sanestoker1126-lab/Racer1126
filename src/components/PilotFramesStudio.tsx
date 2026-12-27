@@ -8,6 +8,7 @@ import {
   PilotAnimState,
 } from '../engine/pilotAnimationLogic';
 import { downloadPilotSpriteSheetPng } from '../engine/pilotSpriteFrames';
+import { PilotPortrait } from './PilotPortrait';
 import { PilotSpriteAvatar } from './PilotSpriteAvatar';
 
 const FPS_OPTIONS = [6, 10, 14] as const;
@@ -56,19 +57,13 @@ export function PilotFramesStudio() {
                       : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-600'
                   }`}
                 >
-                  <PilotSpriteAvatar
-                    pilotId={p.id}
-                    animState="idle_drive"
-                    size={32}
-                    fixedFrame={0}
-                    className="rounded shrink-0 border border-white/15"
-                  />
+                  <PilotPortrait pilotId={p.id} className="w-8 h-8 rounded border border-white/15" />
                   <div className="min-w-0">
                     <div className="font-display text-xs font-bold truncate leading-tight">
                       {p.shortName}
                     </div>
                     <div className="text-[10px] text-slate-400 truncate">
-                      Gorra {p.emblemLetter}
+                      {p.styleTag.split(' · ')[0]}
                     </div>
                   </div>
                 </button>
@@ -79,8 +74,9 @@ export function PilotFramesStudio() {
 
         {/* Live Animated Mario Bros Stage Preview */}
         <div className="rounded-xl border border-slate-800 bg-[#0d1322] p-3.5 flex flex-col items-center gap-3">
-          <div className="w-full flex items-center justify-between gap-2">
-            <div className="min-w-0">
+          <div className="w-full flex items-center justify-between gap-2.5">
+            <PilotPortrait pilotId={pilot.id} className="w-10 h-10 rounded-lg border border-white/15" />
+            <div className="min-w-0 flex-1">
               <div className="font-display text-sm font-bold text-white truncate">
                 {pilot.name}
               </div>

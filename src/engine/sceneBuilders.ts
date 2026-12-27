@@ -1,7 +1,23 @@
 import * as THREE from 'three';
+import { WORLD_IMAGES } from './gameAssets';
 import { sampleTrackAt, trackToWorld } from './trackMath';
 import { TrackDefinition, TrackId } from './types';
 import { TrackTextureBundle } from './textures';
+import {
+  createBillboards,
+  createFacadeBox,
+  createGroundAround,
+  createGroundPlane,
+  createRoadsideTerrain,
+  GRASS_EMBANKMENT,
+  hidesBillboard,
+  PARK_LEVEL,
+  placeBillboards,
+  RoadsideTerrain,
+  SAND_BEACH,
+  SEA_LEVEL,
+} from './worldDecor';
+import { whenTextureReady } from './worldTextures';
 
 import { getPilotSpec, PilotVisualSpec } from './pilotAnimationLogic';
 
@@ -640,6 +656,80 @@ export function createTrafficRig(
   return root;
 }
 
+/** Missile pointing to +Z, shaped like its icon: red body, white fins and a flame. */
+export function createMissileModel(): THREE.Group {
+  const model = new THREE.Group();
+  const redMat = new THREE.MeshStandardMaterial({
+    color: 0xdc2626,
+    emissive: 0x991b1b,
+    emissiveIntensity: 0.6,
+    roughness: 0.3,
+    metalness: 0.2,
+  });
+  const finMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4, metalness: 0.2 });
+  const nozzleMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.5, metalness: 0.7 });
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.24, 1.15, 12), redMat);
+  body.rotation.x = Math.PI * 0.5;
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 8), redMat);
+  nose.scale.z = 1.9;
+  nose.position.z = 0.57;
+  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.21, 0.2, 10), nozzleMat);
+  nozzle.rotation.x = Math.PI * 0.5;
+  nozzle.position.z = -0.67;
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.8, 8), flameMat);
+  flame.rotation.x = -Math.PI * 0.5;
+  flame.position.z = -1.15;
+  model.add(body, nose, nozzle, flame);
+
+  const finGeo = new THREE.BoxGeometry(0.05, 0.42, 0.48);
+  for (let i = 0; i < 4; i++) {
+    const fin = new THREE.Mesh(finGeo, finMat);
+    const angle = (i * Math.PI) / 2;
+    fin.position.set(Math.sin(angle) * 0.4, Math.cos(angle) * 0.4, -0.42);
+    fin.rotation.z = -angle;
+    model.add(fin);
+  }
+  return model;
+}
+
+/** Mine lying on the road. Its picture looks the same from every side, so it always faces the camera. */
+export function createMineModel(picture: THREE.Texture | null): THREE.Group {
+  const model = new THREE.Group();
+  const roadY = -0.45; // the simulation places mines this far above the asphalt
+  if (picture) {
+    const ball = new THREE.Sprite(new THREE.SpriteMaterial({ map: picture, alphaTest: 0.1 }));
+    ball.scale.set(2.1, 2.1, 1);
+    ball.position.y = roadY + 1.05;
+    model.add(ball);
+  } else {
+    const ball = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.75, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0xf97316,
+        emissive: 0xea580c,
+        emissiveIntensity: 0.8,
+        roughness: 0.3,
+        metalness: 0.65,
+      }),
+    );
+    ball.position.y = roadY + 0.75;
+    model.add(ball);
+  }
+
+  // Bright ring on the asphalt, so the dark mine is seen in time
+  const ringGeo = new THREE.RingGeometry(0.95, 1.25, 24);
+  ringGeo.rotateX(-Math.PI * 0.5);
+  const ring = new THREE.Mesh(
+    ringGeo,
+    new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.75, depthWrite: false }),
+  );
+  ring.position.y = roadY + 0.05;
+  model.add(ring);
+  return model;
+}
+
 /**
  * Builds the 3D spline ribbon asphalt road, raised side guardrails,
  * Start/Finish Gantry Arch, Boost Pads, and natural coastal/volcanic scenery.
@@ -650,12 +740,19 @@ export function buildTrackWorld(
 ): {
   worldGroup: THREE.Group;
   itemBoxMeshes: THREE.Mesh[];
+  /** Drawn sky and hills, shown only until the sky picture of the track is ready. */
+  basicBackdrop: THREE.Group;
+  /** Sea of the coast; its texture drifts while the game runs. */
+  seaMaterial: THREE.MeshLambertMaterial | null;
   skyColor: number;
   fogColor: number;
 } {
   const isVolcanic = track.id === 'volcanic-overpass';
   const isGuadalajara = track.id === 'calzada-olimpica';
   const worldGroup = new THREE.Group();
+  const basicBackdrop = new THREE.Group();
+  worldGroup.add(basicBackdrop);
+  const anisotropy = Math.min(8, textures.roadAlbedo.anisotropy);
 
   const samples = track.samples;
   const n = samples.length;
@@ -696,7 +793,7 @@ export function buildTrackWorld(
     new THREE.SphereGeometry(980, 24, 18),
     new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false }),
   );
-  worldGroup.add(skyDome);
+  basicBackdrop.add(skyDome);
 
   // Warm sun disc low in the Jalisco / Coastal sky
   if (!isVolcanic) {
@@ -706,7 +803,7 @@ export function buildTrackWorld(
     );
     sunOrb.position.set(220, 210, -760);
     sunOrb.lookAt(0, 0, 0);
-    worldGroup.add(sunOrb);
+    basicBackdrop.add(sunOrb);
   }
 
   // 1. Continuous Ribbon Road Geometry (locked 100% to smp.bankedRight & smp.bankedUp!)
@@ -1076,22 +1173,29 @@ export function buildTrackWorld(
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
 
+  const billboards = placeBillboards(track);
+  whenTextureReady(WORLD_IMAGES.billboard, { anisotropy }, (picture) => {
+    worldGroup.add(createBillboards(billboards, picture, isVolcanic ? 0.7 : 0.18));
+  });
+
   if (isGuadalajara) {
     // =========================================================================
     // CALZADA OLÍMPICA · GUADALAJARA, JALISCO, MÉXICO — RECOGNIZABLE LANDMARKS
     // =========================================================================
     // Urban Guadalajara terrain ground plane (warm Jalisco park grass & urban concrete base)
-    const groundPlane = new THREE.Mesh(
-      new THREE.CircleGeometry(1050, 48),
-      new THREE.MeshStandardMaterial({
-        color: 0x5c7c48, // Urban park turf of Unidad Deportiva Revolución & Olímpica
-        roughness: 0.92,
-        metalness: 0.02,
-      }),
+    const turfMat = new THREE.MeshLambertMaterial({
+      color: 0x5c7c48, // Urban park turf of Unidad Deportiva Revolución & Olímpica
+    });
+    whenTextureReady(WORLD_IMAGES.grass, { wrap: 'both', anisotropy }, (picture) => {
+      turfMat.map = picture;
+      turfMat.color.setHex(0x7d9678);
+      turfMat.needsUpdate = true;
+    });
+    const embankment = createRoadsideTerrain(track, turfMat, GRASS_EMBANKMENT);
+    worldGroup.add(
+      embankment.mesh,
+      createGroundAround(embankment, turfMat, PARK_LEVEL, GRASS_EMBANKMENT.tileSize),
     );
-    groundPlane.rotation.x = -Math.PI * 0.5;
-    groundPlane.position.y = -0.75;
-    worldGroup.add(groundPlane);
 
     // 1. ESTADIO TECNOLÓGICO / ESTADIO OLÍMPICO UdeG (right alongside start straight!)
     const stadium = new THREE.Group();
@@ -1107,9 +1211,20 @@ export function buildTrackWorld(
       roughness: 0.2,
     });
 
-    const outerBowl = new THREE.Mesh(new THREE.CylinderGeometry(36, 31, 14, 24, 1, true), concreteMat);
+    const outerBowlGeo = new THREE.CylinderGeometry(36, 31, 14, 24, 1, true);
+    const bowlUv = outerBowlGeo.attributes.uv;
+    for (let i = 0; i < bowlUv.count; i++) bowlUv.setX(i, bowlUv.getX(i) * 8); // facade picture, 8 times around
+    const outerBowl = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(outerBowlGeo, concreteMat);
     outerBowl.position.y = 7;
-    outerBowl.material.side = THREE.DoubleSide;
+    concreteMat.side = THREE.DoubleSide;
+    whenTextureReady(WORLD_IMAGES.stadiumFacade, { wrap: 'horizontal', anisotropy }, (picture) => {
+      outerBowl.material = new THREE.MeshStandardMaterial({
+        color: 0xb8b8b8,
+        map: picture,
+        roughness: 0.85,
+        side: THREE.DoubleSide,
+      });
+    });
     stadium.add(outerBowl);
 
     const upperRim = new THREE.Mesh(new THREE.TorusGeometry(35.5, 2.2, 8, 28), roofTrimMat);
@@ -1169,12 +1284,22 @@ export function buildTrackWorld(
       bGroup.position.set(b.x, -0.75, b.z);
       bGroup.rotation.y = b.ry;
 
-      const core = new THREE.Mesh(
-        new THREE.BoxGeometry(b.w, b.h, b.d),
+      const core = new THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>(
+        createFacadeBox(b.w, b.h, b.d, 12),
         b.brick ? brickMat : concreteMat,
       );
       core.position.y = b.h * 0.5;
       bGroup.add(core);
+      const floorBands = new THREE.Group();
+      bGroup.add(floorBands);
+      if (b.brick) {
+        // The facade picture already has its own windows and slabs, so it replaces the drawn ones
+        whenTextureReady(WORLD_IMAGES.campusFacade, { wrap: 'horizontal', anisotropy }, (picture) => {
+          const wall = new THREE.MeshStandardMaterial({ color: 0xc4c4c4, map: picture, roughness: 0.85 });
+          core.material = [wall, wall, concreteMat, concreteMat, wall, wall];
+          floorBands.visible = false;
+        });
+      }
 
       // Horizontal modernist window bands + concrete sun-breakers (parasoles típicos de CUCEI)
       const floors = Math.max(2, Math.floor(b.h / 4.2));
@@ -1185,14 +1310,14 @@ export function buildTrackWorld(
           glassBandMat,
         );
         winBand.position.y = wy;
-        bGroup.add(winBand);
+        floorBands.add(winBand);
 
         const slab = new THREE.Mesh(
           new THREE.BoxGeometry(b.w + 1.1, 0.35, b.d + 1.1),
           concreteMat,
         );
         slab.position.y = wy + 0.95;
-        bGroup.add(slab);
+        floorBands.add(slab);
       }
       worldGroup.add(bGroup);
     }
@@ -1309,15 +1434,16 @@ export function buildTrackWorld(
     // 6. JACARANDAS MORADAS & FRESNOS VERDES lining Calzada Olímpica!
     const validTrees: Array<{ x: number; y: number; z: number; s: number; ry: number; isJacaranda: boolean; shade: number }> = [];
     for (let i = 0; i < 150; i++) {
-      const smp = samples[(i * 2) % n];
+      const sampleIndex = (i * 2) % n;
+      const smp = samples[sampleIndex];
       const side = i % 2 === 0 ? -1 : 1;
       const dist = halfW + 6.8 + ((i * 11) % 18);
       const px = smp.pos.x + smp.right.x * side * dist;
       const pz = smp.pos.z + smp.right.z * side * dist;
-      if (!isClearOfTrack(px, pz, halfW + 5.0)) continue;
+      if (!isClearOfTrack(px, pz, halfW + 5.0) || hidesBillboard(px, pz, billboards)) continue;
       validTrees.push({
         x: px,
-        y: Math.max(-0.75, smp.pos.y - 0.6),
+        y: embankment.heightAt(sampleIndex, side, dist),
         z: pz,
         s: 0.85 + ((i * 17) % 32) / 100,
         ry: i * 1.3,
@@ -1387,29 +1513,44 @@ export function buildTrackWorld(
       const hill = new THREE.Mesh(hillGeo, hillMat);
       hill.position.set(hx, 18 * s - 4, hz);
       hill.scale.set(s * 1.6, s, s * 1.3);
-      worldGroup.add(hill);
+      basicBackdrop.add(hill);
     }
 
     return {
       worldGroup,
       itemBoxMeshes,
+      basicBackdrop,
+      seaMaterial: null,
       skyColor: 0x6cb8ec,
       fogColor: 0xb7dcf5,
     };
   }
 
   // 6. Extended Natural Environment Terrain (Coastal Ocean OR Volcanic Basin)
-  const groundPlane = new THREE.Mesh(
-    new THREE.CircleGeometry(950, 48),
-    new THREE.MeshStandardMaterial({
-      color: isVolcanic ? 0x17141f : 0x0b6380,
-      roughness: isVolcanic ? 0.88 : 0.25,
-      metalness: isVolcanic ? 0.1 : 0.32,
-    }),
-  );
-  groundPlane.rotation.x = -Math.PI * 0.5;
-  groundPlane.position.y = -10.5;
-  worldGroup.add(groundPlane);
+  let beach: RoadsideTerrain | null = null;
+  let seaMaterial: THREE.MeshLambertMaterial | null = null;
+  if (isVolcanic) {
+    const basinMat = new THREE.MeshStandardMaterial({ color: 0x17141f, roughness: 0.88, metalness: 0.1 });
+    worldGroup.add(createGroundPlane(basinMat, SEA_LEVEL, 42));
+  } else {
+    const waterMat = new THREE.MeshLambertMaterial({ color: 0x0b6380 });
+    whenTextureReady(WORLD_IMAGES.water, { wrap: 'both', anisotropy }, (picture) => {
+      waterMat.map = picture;
+      waterMat.color.setHex(0x8fa5ad);
+      waterMat.needsUpdate = true;
+    });
+    seaMaterial = waterMat;
+    worldGroup.add(createGroundPlane(waterMat, SEA_LEVEL, 42));
+
+    const sandMat = new THREE.MeshLambertMaterial({ color: 0xd9b98a });
+    whenTextureReady(WORLD_IMAGES.sand, { wrap: 'both', anisotropy }, (picture) => {
+      sandMat.map = picture;
+      sandMat.color.setHex(0xaea494);
+      sandMat.needsUpdate = true;
+    });
+    beach = createRoadsideTerrain(track, sandMat, SAND_BEACH);
+    worldGroup.add(beach.mesh);
+  }
 
   const rockGeo = new THREE.DodecahedronGeometry(1, 0);
   const rockMat = new THREE.MeshStandardMaterial({
@@ -1427,7 +1568,7 @@ export function buildTrackWorld(
     const pz = smp.pos.z + smp.right.z * side * dist;
     const scaleW = 7 + ((i * 11) % 14);
     const scaleH = 9 + ((i * 17) % 24);
-    if (!isClearOfTrack(px, pz, halfW + scaleW + 7)) continue;
+    if (!isClearOfTrack(px, pz, halfW + scaleW + 7) || hidesBillboard(px, pz, billboards)) continue;
     validRocks.push({
       x: px,
       y: -10.5 + scaleH * 0.58,
@@ -1457,15 +1598,19 @@ export function buildTrackWorld(
 
   const validTrees: Array<{ x: number; y: number; z: number; s: number; ry: number; lean: number; shade: number }> = [];
   for (let i = 0; i < 110; i++) {
-    const smp = samples[(i * 3) % n];
+    const sampleIndex = (i * 3) % n;
+    const smp = samples[sampleIndex];
     const side = i % 2 === 0 ? -1 : 1;
     const dist = halfW + 9 + ((i * 13) % 14);
     const px = smp.pos.x + smp.right.x * side * dist;
     const pz = smp.pos.z + smp.right.z * side * dist;
-    if (!isClearOfTrack(px, pz, halfW + 5.5)) continue;
+    if (!isClearOfTrack(px, pz, halfW + 5.5) || hidesBillboard(px, pz, billboards)) continue;
+    // On the coast trees only grow where there is sand above the sea
+    const groundY = beach ? beach.heightAt(sampleIndex, side, dist) : Math.max(-10, smp.pos.y - 1.4);
+    if (beach && groundY < SEA_LEVEL + 2.5) continue;
     validTrees.push({
       x: px,
-      y: Math.max(-10, smp.pos.y - 1.4),
+      y: groundY,
       z: pz,
       s: 0.85 + ((i * 19) % 30) / 100,
       ry: i * 1.1,
@@ -1533,5 +1678,12 @@ export function buildTrackWorld(
   const skyColor = isVolcanic ? 0x161224 : 0x5db7f0;
   const fogColor = isVolcanic ? 0x1e1830 : 0x8ccdf7;
 
-  return { worldGroup, itemBoxMeshes, skyColor, fogColor };
+  return {
+    worldGroup,
+    itemBoxMeshes,
+    basicBackdrop,
+    seaMaterial,
+    skyColor,
+    fogColor,
+  };
 }

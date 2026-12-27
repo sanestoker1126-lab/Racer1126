@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Camera, Check, Code2, Copy, Download, Gamepad2, Gauge, Play, RotateCcw, Sliders, Sparkles, X } from 'lucide-react';
+import { Camera, Check, Code2, Copy, Download, Gamepad2, Gauge, Play, RotateCcw, Sliders, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
 import { buildUnifiedCSharpBundle, generateCSharpEngineFiles } from '../csharp/engineFiles';
 import { CAMERA_MODES, CameraMode } from '../engine/cameraAndControls';
 import { DEFAULT_ENGINE_TUNING, EngineTuning } from '../engine/types';
@@ -9,9 +9,11 @@ interface PauseAndCodeStudioProps {
   initialTab: 'code' | 'tuning' | 'pilots';
   fromTitle: boolean;
   tuning: EngineTuning;
+  muted: boolean;
   autoGas: boolean;
   showProGamepad: boolean;
   cameraMode: CameraMode;
+  onToggleMute: () => void;
   onToggleAutoGas: () => void;
   onToggleProGamepad: () => void;
   onSelectCameraMode: (mode: CameraMode) => void;
@@ -127,9 +129,11 @@ export function PauseAndCodeStudio({
   initialTab,
   fromTitle,
   tuning,
+  muted,
   autoGas,
   showProGamepad,
   cameraMode,
+  onToggleMute,
   onToggleAutoGas,
   onToggleProGamepad,
   onSelectCameraMode,
@@ -347,7 +351,19 @@ export function PauseAndCodeStudio({
                   <Camera className="w-4 h-4 text-cyan-400" />
                   <span>CÁMARA Y MANDO DE CONDUCCIÓN</span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onToggleMute}
+                    className={`px-3 py-1.5 rounded-md border text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      muted
+                        ? 'border-slate-700 bg-slate-800/70 text-slate-300 hover:text-white'
+                        : 'border-cyan-400/70 bg-cyan-500/20 text-cyan-300'
+                    }`}
+                  >
+                    {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                    <span>Sonido: {muted ? 'OFF' : 'ON'}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={onToggleAutoGas}

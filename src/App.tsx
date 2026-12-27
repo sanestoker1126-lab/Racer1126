@@ -154,6 +154,7 @@ export default function App() {
         setPhase('gameover');
       },
       onTogglePause: () => handleTogglePause(),
+      onMuteChange: (next) => setMuted(next),
       onCameraChange: (telemetry) => setCameraTelemetry(telemetry),
     });
 
@@ -242,8 +243,7 @@ export default function App() {
   }, []);
 
   const handleToggleMute = useCallback(() => {
-    const next = controllerRef.current?.toggleMute() ?? false;
-    setMuted(next);
+    controllerRef.current?.toggleMute();
   }, []);
 
   const handleToggleProGamepad = useCallback(() => {
@@ -339,9 +339,11 @@ export default function App() {
           initialTab={studioTab}
           fromTitle={phase === 'title'}
           tuning={tuning}
+          muted={muted}
           autoGas={autoGas}
           showProGamepad={showProGamepad}
           cameraMode={cameraTelemetry.mode}
+          onToggleMute={handleToggleMute}
           onToggleAutoGas={handleToggleAutoGas}
           onToggleProGamepad={handleToggleProGamepad}
           onSelectCameraMode={handleSelectCameraMode}

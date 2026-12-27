@@ -693,7 +693,7 @@ namespace ApexBurnoutKart.Core
       id: 'items',
       fileName: 'PowerUpCombatSystem.cs',
       title: 'Ítems de Combate Híbrido',
-      summary: 'Ruleta balanceada por posición, Caparazón Buscador, Mina de Chatarra, Escudo y Sobrevoltaje.',
+      summary: 'Ruleta balanceada por posición, Misil Buscador, Mina de Chatarra, Escudo y Sobrevoltaje.',
       category: 'Mario Kart',
       code: `using System;
 using System.Collections.Generic;
@@ -843,7 +843,7 @@ namespace ApexBurnoutKart.Core
                     if (MathF.Abs(_track.SignedDeltaS(p.TrackS, k.TrackS)) < 2.8f &&
                         MathF.Abs(p.LateralOffset - k.LateralOffset) < 2.2f)
                     {
-                        takedowns.ApplyTakedown(p.Owner, k, "DERRIBO POR CAPARAZÓN");
+                        takedowns.ApplyTakedown(p.Owner, k, "DERRIBO POR MISIL");
                         Projectiles.RemoveAt(i);
                         break;
                     }

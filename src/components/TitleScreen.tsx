@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Code2, Play, Sparkles, Trophy } from 'lucide-react';
+import { COVER_IMAGE } from '../engine/gameAssets';
 import { CareerProfile, formatRaceClock, MedalTier } from '../engine/progression';
 import { getTrackList } from '../engine/trackMath';
 import { TrackId } from '../engine/types';
@@ -31,6 +32,7 @@ export function TitleScreen({
   codeStudioOpen,
 }: TitleScreenProps) {
   const tracks = getTrackList();
+  const [coverShown, setCoverShown] = useState(true);
 
   // Title-to-Start handshake: Enter or Space starts immediately unless C# Studio modal is open
   useEffect(() => {
@@ -46,15 +48,25 @@ export function TitleScreen({
   }, [onStartRace, codeStudioOpen]);
 
   return (
-    <div
-      className="fixed inset-0 z-20 flex flex-col justify-between p-4 sm:p-7 lg:p-9"
-      style={{
-        background:
-          'linear-gradient(94deg, rgba(7, 11, 18, 0.88) 0%, rgba(7, 11, 18, 0.62) 30%, rgba(7, 11, 18, 0.12) 56%, rgba(7, 11, 18, 0.02) 100%)',
-      }}
-    >
-      {/* Compact Left-Edge Menu Lockup — leaves 70%+ of live 3D Guadalajara scene clear */}
-      <div className="my-auto w-full max-w-[364px] flex flex-col gap-3.5">
+    <div className="fixed inset-0 z-20 overflow-y-auto flex flex-col justify-between p-4 sm:p-7 lg:p-9 short:p-3">
+      {/* Cover picture. Picking a circuit fades it out, to show that circuit live behind the menu */}
+      <div
+        className={`fixed inset-0 -z-10 bg-[#0b0d16] pointer-events-none transition-opacity duration-700 ${
+          coverShown ? '' : 'opacity-0'
+        }`}
+        data-testid="title-cover"
+      >
+        <img
+          src={COVER_IMAGE}
+          alt=""
+          onError={() => setCoverShown(false)}
+          className="w-full h-full object-cover object-right portrait:h-[calc(100%-370px)] portrait:object-[80%_50%] portrait:mask-b-from-70%"
+        />
+      </div>
+      <div className="title-shade fixed inset-0 -z-10 pointer-events-none" />
+
+      {/* Compact Menu Lockup: left edge, or bottom on upright phones — leaves the picture clear */}
+      <div className="my-auto portrait:mb-0 w-full max-w-[364px] flex flex-col gap-3.5 short:gap-2.5">
         {/* Compact Inline SVG Emblem */}
         <div>
           <svg
@@ -102,7 +114,7 @@ export function TitleScreen({
             </text>
           </svg>
 
-          <p className="mt-1.5 text-xs text-slate-300 leading-snug">
+          <p className="mt-1.5 text-xs text-slate-300 leading-snug short:hidden">
             Contramano, Traffic Check, Aftertouch y pilotos animados estilo Mario Bros sobre Calzada Olímpica.
           </p>
         </div>
@@ -121,7 +133,10 @@ export function TitleScreen({
                 <button
                   key={track.id}
                   type="button"
-                  onClick={() => onSelectTrack(track.id)}
+                  onClick={() => {
+                    setCoverShown(false);
+                    onSelectTrack(track.id);
+                  }}
                   className={`text-left px-3 py-2 rounded-md border transition-colors cursor-pointer ${
                     active
                       ? 'border-amber-400 text-white'
@@ -155,7 +170,7 @@ export function TitleScreen({
                       )}
                     </div>
                   </div>
-                  <div className="text-[11px] text-slate-400 leading-tight mt-0.5 truncate">
+                  <div className="text-[11px] text-slate-400 leading-tight mt-0.5 truncate short:hidden">
                     {track.subtitle}
                   </div>
                 </button>
@@ -196,7 +211,7 @@ export function TitleScreen({
             className="px-3 py-2.5 rounded-md border border-amber-400/50 hover:border-amber-300 text-amber-200 font-display font-bold text-xs tracking-wide flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             style={{ backgroundColor: 'rgba(10, 15, 25, 0.86)' }}
           >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <Sparkles className="w-3.5 h-3.5 text-amber-400 max-[380px]:hidden" />
             <span>Frames</span>
           </button>
 
@@ -209,14 +224,14 @@ export function TitleScreen({
             className="px-3 py-2.5 rounded-md border border-white/25 hover:border-cyan-400 text-white font-display font-bold text-xs tracking-wide flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             style={{ backgroundColor: 'rgba(10, 15, 25, 0.86)' }}
           >
-            <Code2 className="w-3.5 h-3.5 text-cyan-400" />
+            <Code2 className="w-3.5 h-3.5 text-cyan-400 max-[380px]:hidden" />
             <span>Motor C#</span>
           </button>
         </div>
       </div>
 
-      {/* Bottom Safe Margin: Compact single control hint line */}
-      <div className="text-[11px] text-slate-300/85 tracking-wide">
+      {/* Bottom Safe Margin: Compact single control hint line (touch screens have the gamepad instead) */}
+      <div className="text-[11px] text-slate-300/85 tracking-wide pointer-coarse:hidden">
         WASD / Joystick · Espacio Derrape · Shift Boost x4 · E Poder · C Cámara · V Otros Autos · B Retrovisor · P Pausa/C#
       </div>
     </div>

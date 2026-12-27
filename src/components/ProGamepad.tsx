@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { computeAnalogStickResponse, computeGamepadScale } from '../engine/cameraAndControls';
 import { HudSnapshot, InputState } from '../engine/types';
-import { getItemMeta, ItemSvgIcon } from './ItemIcons';
+import { getItemMeta, ItemIcon } from './ItemIcons';
 
 interface ProGamepadProps {
   hud: HudSnapshot;
@@ -259,7 +259,7 @@ export function ProGamepad({
               boxShadow: hasItem ? `0 0 14px ${itemMeta.accent}66` : 'none',
             }}
           >
-            <ItemSvgIcon item={displayItem} className="w-6 h-6" />
+            <ItemIcon item={displayItem} className="w-7 h-7" />
           </button>
 
           {/* DRIFT / HOP Button with live 3-tier spark glow */}

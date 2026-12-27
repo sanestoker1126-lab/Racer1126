@@ -13,8 +13,8 @@ import {
 import { CameraTelemetry } from '../engine/RacingViewport';
 import { getPilotAnimationSpec } from '../engine/pilotAnimationLogic';
 import { HudSnapshot, InputState } from '../engine/types';
-import { getItemMeta, ItemSvgIcon } from './ItemIcons';
-import { PilotSpriteAvatar } from './PilotSpriteAvatar';
+import { getItemMeta, ItemIcon, preloadItemPictures } from './ItemIcons';
+import { PilotPortrait } from './PilotPortrait';
 import { ProGamepad } from './ProGamepad';
 
 interface GameHudProps {
@@ -65,6 +65,8 @@ export function GameHud({
   onAnalogSteer,
   onTouchControl,
 }: GameHudProps) {
+  useEffect(preloadItemPictures, []);
+
   // Trailing ghost bar for Burnout Nitro drain
   const [ghostNitro, setGhostNitro] = useState(hud.nitro);
 
@@ -93,28 +95,24 @@ export function GameHud({
     <div className="fixed inset-0 z-10 pointer-events-none select-none flex flex-col justify-between p-2.5 sm:p-5">
       {/* TOP ROW: Compact Left Race Cluster + Right Item, Camera & Utility Cluster */}
       <div className="flex items-start justify-between gap-2">
-        {/* Top-Left: Live Mario-Style Pilot Frame + Position, Lap, Takedowns & non-occluding inline status strip */}
+        {/* Top-Left: Live Pilot Portrait + Position, Lap, Takedowns & non-occluding inline status strip */}
         <div className="flex flex-col gap-1.5 min-w-0">
           <div
             className="flex items-center gap-1.5 sm:gap-3.5 px-1.5 sm:px-3 py-1 sm:py-1.5 rounded-lg border border-white/15 shrink-0"
             style={{ backgroundColor: 'rgba(10, 14, 24, 0.84)' }}
           >
-            {/* Live Mario Bros Pixel-Art Pilot Animation Frame */}
+            {/* Live Pilot Portrait */}
             <div
               className="flex items-center gap-1.5 shrink-0"
               data-testid="hud-pilot-frame"
               data-pilot={hud.pilotId}
               data-anim={hud.pilotAnimState}
             >
-              <div className="w-7 h-7 sm:w-9 sm:h-9 rounded border border-amber-400/55 overflow-hidden bg-[#0b101b] shrink-0">
-                <PilotSpriteAvatar
-                  pilotId={hud.pilotId}
-                  animState={hud.pilotAnimState}
-                  size={36}
-                  includeBackdrop
-                  className="block w-full h-full"
-                />
-              </div>
+              <PilotPortrait
+                pilotId={hud.pilotId}
+                animState={hud.pilotAnimState}
+                className="w-7 h-7 sm:w-9 sm:h-9 rounded border border-amber-400/55"
+              />
               <span className="hidden xl:inline font-mono-code text-[10px] font-bold tracking-wider text-cyan-300">
                 {pilotAnimMeta.shortLabel}
               </span>
@@ -242,7 +240,7 @@ export function GameHud({
                   : 'rgba(255,255,255,0.16)',
             }}
           >
-            <ItemSvgIcon item={activeItemForDisplay} className="w-6 h-6 sm:w-7 sm:h-7 shrink-0" />
+            <ItemIcon item={activeItemForDisplay} className="w-6 h-6 sm:w-7 sm:h-7 shrink-0" />
             <div className="hidden md:flex flex-col text-left leading-tight">
               <span className="text-xs font-semibold text-white whitespace-nowrap">
                 {hud.itemRouletteActive ? 'RULETA CRISTAL...' : itemMeta.name}

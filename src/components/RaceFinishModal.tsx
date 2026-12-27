@@ -1,6 +1,7 @@
 import { ArrowRight, Code2, RotateCcw, Trophy } from 'lucide-react';
 import { formatRaceClock, MedalTier } from '../engine/progression';
 import { RaceResult } from '../engine/types';
+import { PilotPortrait } from './PilotPortrait';
 
 interface RaceFinishModalProps {
   result: RaceResult;
@@ -60,8 +61,14 @@ export function RaceFinishModal({
               )}
             </div>
           </div>
-          <div className="w-12 h-12 rounded-lg bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-amber-400 shrink-0">
-            <Trophy className="w-6 h-6" />
+          <div className="relative shrink-0">
+            <PilotPortrait
+              pilotId="player"
+              className="w-16 h-16 rounded-lg border border-amber-400/40"
+            />
+            <div className="absolute -bottom-2 -right-2 w-8 h-8 rounded-full bg-[#2a1f0c] border border-amber-400/60 flex items-center justify-center text-amber-400">
+              <Trophy className="w-4 h-4" />
+            </div>
           </div>
         </div>
 
