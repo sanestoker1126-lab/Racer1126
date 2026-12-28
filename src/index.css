@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Built copy of the game, not source code: its text must not add classes. */
+@source not "../racer1126.html";
 
 /* Phones lying on their side */
 @custom-variant short (@media (max-height: 480px));
