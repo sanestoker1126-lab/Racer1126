@@ -9,6 +9,7 @@ import {
 import { ITEM_IMAGES, SKY_PANORAMAS } from './gameAssets';
 import {
   buildTrackWorld,
+  configureCarTextureCompression,
   createKartRig,
   createMineModel,
   createMissileModel,
@@ -220,6 +221,7 @@ export class RacingViewportController {
       antialias: !this.isSoftwareGl && !isTouchDevice,
       powerPreference: 'high-performance',
     });
+    configureCarTextureCompression(this.renderer, isTouchDevice ? 2 : 4);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;

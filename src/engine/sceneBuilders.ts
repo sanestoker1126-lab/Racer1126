@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RACE_CAR_MODELS, WORLD_IMAGES } from './gameAssets';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { sampleTrackAt, trackToWorld } from './trackMath';
 import { TrackDefinition, TrackId } from './types';
 import { TrackTextureBundle } from './textures';
@@ -23,14 +24,61 @@ import { whenTextureReady } from './worldTextures';
 import { getPilotSpec, PilotVisualSpec } from './pilotAnimationLogic';
 
 const carGltfLoader = new GLTFLoader();
+const carKtx2Loader = new KTX2Loader();
 const carGltfCache = new Map<string, Promise<THREE.Group>>();
+let carKtx2Configured = false;
+
+/** Must run after renderer creation and before the first vehicle GLB load. */
+export function configureCarTextureCompression(renderer: THREE.WebGLRenderer, workerLimit: number): void {
+  if (carKtx2Configured) return;
+
+  carKtx2Loader
+    .setTranscoderPath(`${import.meta.env.BASE_URL}vendor/basis/`)
+    .setWorkerLimit(Math.max(1, Math.min(4, Math.floor(workerLimit))))
+    .detectSupport(renderer);
+  carGltfLoader.setKTX2Loader(carKtx2Loader);
+  carKtx2Configured = true;
+}
+
+/** The car GLBs ship with base-color, normal, and metallic/roughness maps. */
+function hasCompleteCarTextureSet(scene: THREE.Group): boolean {
+  let foundMesh = false;
+  let complete = true;
+
+  scene.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    foundMesh = true;
+    const materials = Array.isArray(node.material) ? node.material : [node.material];
+    for (const material of materials) {
+      const pbrMaterial = material as THREE.MeshStandardMaterial;
+      if (!pbrMaterial.map || !pbrMaterial.normalMap || !pbrMaterial.roughnessMap) complete = false;
+    }
+  });
+
+  return foundMesh && complete;
+}
 
 /** Start distinct vehicle loads together while the title screen is up, then reuse each parsed GLB for its slot. */
 function loadCarGltf(url: string): Promise<THREE.Group> {
   const cached = carGltfCache.get(url);
   if (cached) return cached;
 
-  const loading = carGltfLoader.loadAsync(url).then((gltf) => gltf.scene);
+  const isPrimaryGlb = url.endsWith('.glb') && !url.endsWith('.fallback.glb');
+  const fallbackUrl = isPrimaryGlb ? url.replace(/\.glb$/, '.fallback.glb') : null;
+  const loadFallback = (reason: unknown): Promise<THREE.Group> => {
+    if (!fallbackUrl) return Promise.reject(reason);
+    console.warn(`KTX2 load failed or omitted required maps for ${url}; retrying its original GLB fallback.`, reason);
+    return loadCarGltf(fallbackUrl);
+  };
+  const loading = carGltfLoader.loadAsync(url).then(
+    (gltf) => {
+      if (isPrimaryGlb && !hasCompleteCarTextureSet(gltf.scene)) {
+        return loadFallback(new Error('GLTFLoader resolved without the expected base-color, normal, and ORM maps.'));
+      }
+      return gltf.scene;
+    },
+    (error: unknown) => loadFallback(error),
+  );
   carGltfCache.set(url, loading);
   loading.catch(() => carGltfCache.delete(url));
   return loading;
