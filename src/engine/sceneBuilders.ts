@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { WORLD_IMAGES } from './gameAssets';
+import { RACE_CAR_MODELS, WORLD_IMAGES } from './gameAssets';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { sampleTrackAt, trackToWorld } from './trackMath';
 import { TrackDefinition, TrackId } from './types';
 import { TrackTextureBundle } from './textures';
@@ -20,6 +21,30 @@ import {
 import { whenTextureReady } from './worldTextures';
 
 import { getPilotSpec, PilotVisualSpec } from './pilotAnimationLogic';
+
+const carGltfLoader = new GLTFLoader();
+const carGltfCache = new Map<string, Promise<THREE.Group>>();
+let carGltfLoadQueue: Promise<void> = Promise.resolve();
+
+/** Load large vehicle assets one at a time to avoid a burst of decode work on mobile. */
+function loadCarGltf(url: string): Promise<THREE.Group> {
+  const cached = carGltfCache.get(url);
+  if (cached) return cached;
+
+  const loading = carGltfLoadQueue.then(
+    () =>
+      new Promise<THREE.Group>((resolve, reject) => {
+        carGltfLoader.load(url, (gltf) => resolve(gltf.scene), undefined, reject);
+      }),
+  );
+  carGltfCache.set(url, loading);
+  carGltfLoadQueue = loading.then(
+    () => undefined,
+    () => undefined,
+  );
+  loading.catch(() => carGltfCache.delete(url));
+  return loading;
+}
 
 export interface Pilot3DRig {
   root: THREE.Group;
@@ -514,6 +539,52 @@ export function createKartRig(
   shieldMesh.position.y = 0.75;
   shieldMesh.visible = false;
   bodyGroup.add(shieldMesh);
+
+  // Keep the old low-poly rig as an error/loading fallback and retain the
+  // nitro and shield effects; the real GLB takes over as soon as it is ready.
+  const fallbackBody = new THREE.Group();
+  fallbackBody.name = 'StylizedFallback';
+  const effectNodes = new Set<THREE.Object3D>([flameLeft, flameRight, shieldMesh]);
+  for (const child of [...bodyGroup.children]) {
+    if (effectNodes.has(child)) continue;
+    bodyGroup.remove(child);
+    fallbackBody.add(child);
+  }
+  bodyGroup.add(fallbackBody);
+
+  const realisticCar = new THREE.Group();
+  realisticCar.name = 'RealisticCarModel';
+  realisticCar.visible = false;
+  bodyGroup.add(realisticCar);
+
+  const carUrl = RACE_CAR_MODELS[kartId] ?? RACE_CAR_MODELS.player;
+  void loadCarGltf(carUrl)
+    .then((source) => {
+      // A race may have been rebuilt while the asynchronous asset was loading.
+      if (!root.parent) return;
+
+      const model = source.clone(true);
+      // The GLB root transform already orients the vehicle toward local +Z.
+      model.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(model);
+      const center = bounds.getCenter(new THREE.Vector3());
+      model.position.set(-center.x, -bounds.min.y, -center.z);
+      model.updateMatrixWorld(true);
+      model.traverse((node) => {
+        if (node instanceof THREE.Mesh) {
+          node.castShadow = true;
+          node.receiveShadow = true;
+        }
+      });
+
+      realisticCar.add(model);
+      fallbackBody.visible = false;
+      for (const tire of allTireMeshes) tire.visible = false;
+      realisticCar.visible = true;
+    })
+    .catch((error: unknown) => {
+      console.warn(`No se pudo cargar el vehículo ${carUrl}; se conserva el fallback.`, error);
+    });
 
   return {
     root,

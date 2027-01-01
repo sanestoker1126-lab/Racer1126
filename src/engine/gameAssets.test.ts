@@ -6,6 +6,7 @@ import {
   COVER_IMAGE,
   ITEM_IMAGES,
   PILOT_PORTRAITS,
+  RACE_CAR_MODELS,
   RACE_MUSIC,
   SKY_PANORAMAS,
   WORLD_IMAGES,
@@ -54,6 +55,29 @@ test('every picture the game asks for is in public/ and is a readable WebP', () 
   for (const url of urls) {
     const { width, height } = webpSize(publicFile(url));
     assert.ok(width >= 128 && height >= 128, `${url} is ${width}x${height}`);
+  }
+});
+
+test('every race slot points to a GLB 2.0 vehicle asset in public/', () => {
+  assert.deepEqual(Object.keys(RACE_CAR_MODELS).sort(), [
+    'player',
+    'rival-1',
+    'rival-2',
+    'rival-3',
+    'rival-4',
+    'rival-5',
+  ]);
+  for (const url of Object.values(RACE_CAR_MODELS)) {
+    const relativePath = url.replace(/^(\/|\.\/)/, '');
+    const file = readFileSync(path.join(process.cwd(), 'public', relativePath));
+    assert.equal(file.toString('ascii', 0, 4), 'glTF', `${url} has a GLB signature`);
+    assert.equal(file.readUInt32LE(4), 2, `${url} is glTF 2.0`);
+    const jsonLength = file.readUInt32LE(12);
+    const gltf = JSON.parse(file.toString('utf8', 20, 20 + jsonLength));
+    const root = gltf.nodes[gltf.scenes[gltf.scene ?? 0].nodes[0]];
+    assert.equal(root.name, 'GDL_ForwardZ', `${url} has a +Z-oriented root`);
+    assert.ok(Math.abs(root.rotation[1] + Math.SQRT1_2) < 1e-6, `${url} rotates +X to +Z`);
+    assert.equal(gltf.nodes[root.children[0]].name, 'Body', `${url} exposes its body mesh node`);
   }
 });
 

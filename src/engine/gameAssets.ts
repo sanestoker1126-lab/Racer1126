@@ -5,7 +5,7 @@ import type { ItemType, TrackId } from './types';
  * No three.js or DOM imports here, so the tests can check that each file really exists.
  */
 
-const BASE: string = import.meta.env.BASE_URL ?? '/';
+const BASE: string = import.meta.env?.BASE_URL ?? '/';
 const image = (path: string): string => `${BASE}images/${path}`;
 
 export const COVER_IMAGE = image('cover.webp');
@@ -18,6 +18,16 @@ export const PILOT_PORTRAITS: Record<string, string> = {
   'rival-3': image('pilots/mina.webp'),
   'rival-4': image('pilots/rafaga.webp'),
   'rival-5': image('pilots/martillo.webp'),
+};
+
+/** Realistic, embedded-PBR race cars indexed by the six race slots. */
+export const RACE_CAR_MODELS: Record<string, string> = {
+  player: `${BASE}models/cars/minerva-gt.glb`,
+  'rival-1': `${BASE}models/cars/charro-gala.glb`,
+  'rival-2': `${BASE}models/cars/agave-muscle.glb`,
+  'rival-3': `${BASE}models/cars/jacaranda-drift.glb`,
+  'rival-4': `${BASE}models/cars/vocho-baja.glb`,
+  'rival-5': `${BASE}models/cars/troca-tapatia.glb`,
 };
 
 export const ITEM_IMAGES: Record<Exclude<ItemType, 'none'>, string> = {
