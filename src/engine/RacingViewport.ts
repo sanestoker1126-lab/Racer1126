@@ -187,6 +187,11 @@ export class RacingViewportController {
   private frameId = 0;
   private disposed = false;
   private lastTimeMs = performance.now();
+  private frameTimeAccumMs = 0;
+  private frameTimeSamples = 0;
+  private renderPixelRatio = 1;
+  private minRenderPixelRatio = 1;
+  private maxRenderPixelRatio = 1;
   private hudThrottleAccum = 0;
   private attractOrbitT = 0;
 
@@ -218,11 +223,14 @@ export class RacingViewportController {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
-    // Full-resolution textures stay enabled; phones render at native CSS resolution for stable frame times.
-    const pixelRatioCap = isTouchDevice ? 1 : 2;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, pixelRatioCap),
-    );
+    // Keep full-resolution textures but avoid excessive desktop overdraw. Lower render
+    // resolution gradually only when sustained frame times indicate GPU pressure.
+    this.maxRenderPixelRatio = this.isSoftwareGl
+      ? 1
+      : Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1 : 1.5);
+    this.minRenderPixelRatio = this.isSoftwareGl ? 1 : isTouchDevice ? 0.8 : 1;
+    this.renderPixelRatio = this.maxRenderPixelRatio;
+    this.renderer.setPixelRatio(this.renderPixelRatio);
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl && !isTouchDevice;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1515,8 +1523,32 @@ export class RacingViewportController {
   private tick = (): void => {
     if (this.disposed) return;
     const now = performance.now();
-    const rawDt = Math.min((now - this.lastTimeMs) / 1000, 0.05);
+    const elapsedMs = now - this.lastTimeMs;
+    const rawDt = Math.min(elapsedMs / 1000, 0.05);
     this.lastTimeMs = now;
+
+    // Hysteresis avoids visible resolution oscillation. Simulation and input still
+    // use the original capped timestep; this only changes the internal render scale.
+    if (!this.isSoftwareGl) {
+      this.frameTimeAccumMs += elapsedMs;
+      this.frameTimeSamples += 1;
+      if (this.frameTimeSamples >= 120) {
+        const averageFrameMs = this.frameTimeAccumMs / this.frameTimeSamples;
+        let nextPixelRatio = this.renderPixelRatio;
+        if (averageFrameMs > 22) {
+          nextPixelRatio = Math.max(this.minRenderPixelRatio, this.renderPixelRatio * 0.88);
+        } else if (averageFrameMs < 17) {
+          nextPixelRatio = Math.min(this.maxRenderPixelRatio, this.renderPixelRatio + 0.08);
+        }
+        if (Math.abs(nextPixelRatio - this.renderPixelRatio) >= 0.04) {
+          this.renderPixelRatio = nextPixelRatio;
+          this.renderer.setPixelRatio(nextPixelRatio);
+          this.renderer.setSize(this.container.clientWidth, this.container.clientHeight);
+        }
+        this.frameTimeAccumMs = 0;
+        this.frameTimeSamples = 0;
+      }
+    }
 
     if (this.phase === 'playing') {
       const input = this.collectPlayerInput();

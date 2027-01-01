@@ -562,8 +562,10 @@ export function createKartRig(
       model.updateMatrixWorld(true);
       model.traverse((node) => {
         if (node instanceof THREE.Mesh) {
-          node.castShadow = true;
-          node.receiveShadow = true;
+          // The player keeps full vehicle shadows; rival cars do not each add another
+          // shadow-map draw and expensive per-pixel shadow lookups.
+          node.castShadow = kartId === 'player';
+          node.receiveShadow = kartId === 'player';
         }
       });
 
