@@ -209,22 +209,22 @@ export class RacingViewportController {
 
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 240);
+    const isTouchDevice = navigator.maxTouchPoints > 0 || window.innerWidth < 760;
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: !this.isSoftwareGl && !isTouchDevice,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
-    // Keep full-resolution source textures, but avoid rendering excessive device pixels on phones.
-    const isTouchDevice = navigator.maxTouchPoints > 0 || window.innerWidth < 760;
-    const pixelRatioCap = isTouchDevice ? 1.5 : 2;
+    // Full-resolution textures stay enabled; phones render at native CSS resolution for stable frame times.
+    const pixelRatioCap = isTouchDevice ? 1 : 2;
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, pixelRatioCap),
     );
     this.renderer.setSize(width, height);
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
+    this.renderer.shadowMap.enabled = !this.isSoftwareGl && !isTouchDevice;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
 
@@ -240,8 +240,9 @@ export class RacingViewportController {
     // Warm key directional light + cool hemisphere sky/ground contrast
     this.dirLight = new THREE.DirectionalLight(0xfff1d6, 2.2);
     this.dirLight.position.set(110, 160, 80);
-    this.dirLight.castShadow = !this.isSoftwareGl;
-    this.dirLight.shadow.mapSize.set(1024, 1024);
+    this.dirLight.castShadow = !this.isSoftwareGl && !isTouchDevice;
+    const shadowMapSize = isTouchDevice ? 512 : 1024;
+    this.dirLight.shadow.mapSize.set(shadowMapSize, shadowMapSize);
     this.dirLight.shadow.camera.near = 10;
     this.dirLight.shadow.camera.far = 420;
     const d = 140;
@@ -1493,12 +1494,12 @@ export class RacingViewportController {
           this.frameId = window.setTimeout(poll, 5);
         } else {
           if (sync) gl.deleteSync(sync);
-          this.frameId = window.setTimeout(cb, 80);
+          this.frameId = window.setTimeout(cb, 16);
         }
       };
       this.frameId = window.setTimeout(poll, 5);
     } else {
-      this.frameId = window.setTimeout(cb, 80);
+      this.frameId = window.setTimeout(cb, 16);
     }
   }
 
