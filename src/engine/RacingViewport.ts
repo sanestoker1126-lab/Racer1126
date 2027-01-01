@@ -217,8 +217,11 @@ export class RacingViewportController {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
+    // Keep full-resolution source textures, but avoid rendering excessive device pixels on phones.
+    const isTouchDevice = navigator.maxTouchPoints > 0 || window.innerWidth < 760;
+    const pixelRatioCap = isTouchDevice ? 1.5 : 2;
     this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2),
+      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, pixelRatioCap),
     );
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
