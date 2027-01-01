@@ -24,24 +24,14 @@ import { getPilotSpec, PilotVisualSpec } from './pilotAnimationLogic';
 
 const carGltfLoader = new GLTFLoader();
 const carGltfCache = new Map<string, Promise<THREE.Group>>();
-let carGltfLoadQueue: Promise<void> = Promise.resolve();
 
-/** Load large vehicle assets one at a time to avoid a burst of decode work on mobile. */
+/** Start distinct vehicle loads together while the title screen is up, then reuse each parsed GLB for its slot. */
 function loadCarGltf(url: string): Promise<THREE.Group> {
   const cached = carGltfCache.get(url);
   if (cached) return cached;
 
-  const loading = carGltfLoadQueue.then(
-    () =>
-      new Promise<THREE.Group>((resolve, reject) => {
-        carGltfLoader.load(url, (gltf) => resolve(gltf.scene), undefined, reject);
-      }),
-  );
+  const loading = carGltfLoader.loadAsync(url).then((gltf) => gltf.scene);
   carGltfCache.set(url, loading);
-  carGltfLoadQueue = loading.then(
-    () => undefined,
-    () => undefined,
-  );
   loading.catch(() => carGltfCache.delete(url));
   return loading;
 }
