@@ -435,26 +435,26 @@ export class RacingViewportController {
       fog.color.setHex(sky.hazeHex);
     });
 
-    // Rich golden-hour Jalisco afternoon lighting vs Volcanic Night vs Coastal
+    // Low-key night lighting across all circuits; practical city, stadium and car lights carry the highlights.
     if (this.trackId === 'volcanic-overpass') {
       this.dirLight.color.setHex(0xffb470);
-      this.dirLight.intensity = 1.95;
+      this.dirLight.intensity = 0.62;
       this.hemiLight.color.setHex(0x6366f1);
       this.hemiLight.groundColor.setHex(0x2a1410);
-      this.hemiLight.intensity = 1.18;
+      this.hemiLight.intensity = 0.52;
     } else if (this.trackId === 'calzada-olimpica') {
       this.dirLight.color.setHex(0xffe0b2);
-      this.dirLight.intensity = 2.45;
+      this.dirLight.intensity = 0.82;
       this.dirLight.position.set(140, 120, -160);
       this.hemiLight.color.setHex(0x8ecaff);
-      this.hemiLight.groundColor.setHex(0x4a5543);
-      this.hemiLight.intensity = 1.2;
+      this.hemiLight.groundColor.setHex(0x252b35);
+      this.hemiLight.intensity = 0.58;
     } else {
       this.dirLight.color.setHex(0xfff1d6);
-      this.dirLight.intensity = 2.3;
+      this.dirLight.intensity = 0.86;
       this.hemiLight.color.setHex(0x9bd7ff);
       this.hemiLight.groundColor.setHex(0x3a4a5e);
-      this.hemiLight.intensity = 1.15;
+      this.hemiLight.intensity = 0.62;
     }
 
     for (const kart of this.sim.karts) {

@@ -5,7 +5,7 @@ import type { ItemType, TrackId } from './types';
  * No three.js or DOM imports here, so the tests can check that each file really exists.
  */
 
-const BASE: string = import.meta.env?.BASE_URL ?? '/';
+const BASE: string = import.meta.env.BASE_URL ?? '/';
 const image = (path: string): string => `${BASE}images/${path}`;
 
 export const COVER_IMAGE = image('cover.webp');
@@ -31,6 +31,9 @@ export const WORLD_IMAGES = {
   grass: image('world/grass.webp'),
   sand: image('world/sand.webp'),
   water: image('world/water.webp'),
+  asphaltRoad: image('world/asphalt.webp'),
+  sidewalkConcrete: image('world/sidewalk.webp'),
+  concreteFacade: image('world/concrete-facade.webp'),
   campusFacade: image('world/campus.webp'),
   stadiumFacade: image('world/stadium.webp'),
   billboard: image('world/billboard.webp'),

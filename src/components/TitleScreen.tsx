@@ -110,12 +110,12 @@ export function TitleScreen({
               fontWeight="600"
               fontSize="12.5"
             >
-              BURNOUT 3 · C#
+              GUADALAJARA · 2026
             </text>
           </svg>
 
           <p className="mt-1.5 text-xs text-slate-300 leading-snug short:hidden">
-            Contramano, Traffic Check, Aftertouch y pilotos animados estilo Mario Bros sobre Calzada Olímpica.
+            Carreras nocturnas de alto rendimiento en Guadalajara, Jalisco.
           </p>
         </div>
 

@@ -59,8 +59,8 @@ const INITIAL_HUD: HudSnapshot = {
 
 const INITIAL_CAMERA: CameraTelemetry = {
   mode: 'mario_far',
-  label: 'Mario Kart (Amplia)',
-  shortLabel: 'MK AMPLIA',
+  label: 'Persecución amplia',
+  shortLabel: 'CHASE',
   spectatingRivalName: null,
   spectatingRivalRank: null,
   rearview: false,

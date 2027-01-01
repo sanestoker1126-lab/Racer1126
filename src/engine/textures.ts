@@ -22,24 +22,7 @@ export function createTrackTextures(
   roadCanvas.height = 512;
   const ctx = roadCanvas.getContext('2d')!;
 
-  ctx.fillStyle = isVolcanic ? '#20242f' : isGuadalajara ? '#252a33' : '#2a303b';
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Fine weathered asphalt aggregate texture
-  for (let i = 0; i < 6400; i++) {
-    const x = (i * 73) % 512;
-    const y = (i * 197 + Math.floor(i / 7) * 13) % 512;
-    const lum = isVolcanic ? 24 + (i % 22) : 30 + (i % 26);
-    ctx.fillStyle = `rgb(${lum},${lum + 2},${lum + 6})`;
-    ctx.fillRect(x, y, 2, 2);
-  }
-
-  // Subtle dark rubber tire wear grooves along the 4 lanes
-  ctx.fillStyle = 'rgba(8, 12, 18, 0.28)';
-  ctx.fillRect(62, 0, 54, 512);
-  ctx.fillRect(166, 0, 54, 512);
-  ctx.fillRect(292, 0, 54, 512);
-  ctx.fillRect(396, 0, 54, 512);
+  // This transparent layer keeps the existing lane/curb markings above the photo-textured road.
 
   if (isGuadalajara) {
     // Authentic Calzada Olímpica Mexican boulevard curbs (vivid traffic yellow + concrete)
@@ -153,37 +136,32 @@ export function createTrackTextures(
   banCanvas.width = 512;
   banCanvas.height = 128;
   const gCtx = banCanvas.getContext('2d')!;
-  gCtx.fillStyle = '#0f172a';
+  gCtx.fillStyle = '#0b1118';
   gCtx.fillRect(0, 0, 512, 128);
-  const sq = 32;
-  for (let r = 0; r < 2; r++) {
-    for (let c = 0; c < 16; c++) {
-      gCtx.fillStyle = (r + c) % 2 === 0 ? '#f8fafc' : '#111827';
-      gCtx.fillRect(c * sq, r * sq, sq, sq);
-    }
-  }
+  gCtx.fillStyle = '#a67c4d';
+  gCtx.fillRect(0, 0, 512, 4);
+  gCtx.fillRect(0, 124, 512, 4);
+  gCtx.strokeStyle = '#37434d';
+  gCtx.lineWidth = 2;
+  gCtx.strokeRect(5, 8, 502, 112);
 
   if (isGuadalajara) {
-    gCtx.fillStyle = '#065f46'; // Authentic Mexican highway/avenue emerald green sign
-    gCtx.fillRect(0, 64, 512, 64);
-    gCtx.strokeStyle = '#f8fafc';
-    gCtx.lineWidth = 4;
-    gCtx.strokeRect(4, 67, 504, 58);
-    gCtx.fillStyle = '#ffffff';
-    gCtx.font = 'bold 26px "Chakra Petch", sans-serif';
+    gCtx.fillStyle = '#e8e3d9';
+    gCtx.font = 'bold 25px "Chakra Petch", sans-serif';
     gCtx.textAlign = 'center';
-    gCtx.textBaseline = 'middle';
-    gCtx.fillText('CALZADA OLÍMPICA · GUADALAJARA', 256, 97);
+    gCtx.textBaseline = 'alphabetic';
+    gCtx.fillText('CALZADA OLÍMPICA · GUADALAJARA', 256, 68);
+    gCtx.fillStyle = '#b7966c';
+    gCtx.font = '600 13px "JetBrains Mono", monospace';
+    gCtx.fillText('JALISCO · MÉXICO  /  NIGHT RUN', 256, 96);
   } else {
-    gCtx.fillStyle = '#0b1120';
-    gCtx.fillRect(0, 64, 512, 64);
-    gCtx.fillStyle = '#f59e0b';
-    gCtx.fillRect(0, 62, 512, 5);
-    gCtx.fillStyle = '#fbbf24';
-    gCtx.font = 'bold 34px "Chakra Petch", sans-serif';
+    gCtx.fillStyle = '#e8e3d9';
+    gCtx.font = 'bold 30px "Chakra Petch", sans-serif';
     gCtx.textAlign = 'center';
-    gCtx.textBaseline = 'middle';
-    gCtx.fillText('APEX BURNOUT · META', 256, 98);
+    gCtx.fillText('APEX BURNOUT · META', 256, 68);
+    gCtx.fillStyle = '#b7966c';
+    gCtx.font = '600 13px "JetBrains Mono", monospace';
+    gCtx.fillText('NIGHT RACE', 256, 96);
   }
 
   const gantryBannerMap = new THREE.CanvasTexture(banCanvas);

@@ -844,19 +844,46 @@ export function buildTrackWorld(
   roadGeo.setIndex(roadIndices);
   roadGeo.computeVertexNormals();
 
-  const roadMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: textures.roadAlbedo,
+  const roadMat = new THREE.MeshPhysicalMaterial({
+    color: isGuadalajara ? 0x555b64 : 0x505762,
     bumpMap: textures.roadBump,
-    bumpScale: 0.09,
-    roughness: 0.78,
-    metalness: 0.08,
+    bumpScale: 0.075,
+    roughness: 0.52,
+    metalness: 0.035,
+    clearcoat: 0.38,
+    clearcoatRoughness: 0.2,
     side: THREE.DoubleSide,
+  });
+  whenTextureReady(WORLD_IMAGES.asphaltRoad, { wrap: 'both', anisotropy }, (picture) => {
+    picture.repeat.set(3, 72);
+    roadMat.map = picture;
+    roadMat.bumpMap = picture;
+    roadMat.bumpScale = 0.085;
+    roadMat.color.setHex(0x555b63);
+    roadMat.needsUpdate = true;
   });
 
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
   roadMesh.receiveShadow = true;
   worldGroup.add(roadMesh);
+  const roadMarkings = new THREE.Mesh(
+    roadGeo,
+    new THREE.MeshStandardMaterial({
+      map: textures.roadAlbedo,
+      transparent: true,
+      alphaTest: 0.04,
+      depthWrite: false,
+      roughness: 0.64,
+      metalness: 0.01,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+      side: THREE.DoubleSide,
+    }),
+  );
+  roadMarkings.renderOrder = 1;
+  roadMarkings.receiveShadow = true;
+  worldGroup.add(roadMarkings);
 
   // Solid underside concrete bridge deck following exact banked surface (-0.55m along bankedUp)
   const deckVerts: number[] = [];
@@ -903,6 +930,7 @@ export function buildTrackWorld(
   if (isGuadalajara) {
     const buildSidewalk = (side: -1 | 1) => {
       const swVerts: number[] = [];
+      const swUvs: number[] = [];
       const swIndices: number[] = [];
       const inner = halfW + 0.1;
       const outer = halfW + 3.5;
@@ -919,6 +947,8 @@ export function buildTrackWorld(
           smp.pos.y + smp.bankedRight.y * side * outer + liftY,
           smp.pos.z + smp.bankedRight.z * side * outer + liftZ,
         );
+        const v = (i / n) * 84;
+        swUvs.push(0, v, 1, v);
         if (i < n) {
           const a = i * 2;
           const b = a + 1;
@@ -930,17 +960,22 @@ export function buildTrackWorld(
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(swVerts, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(swUvs, 2));
       g.setIndex(swIndices);
       g.computeVertexNormals();
-      return new THREE.Mesh(
-        g,
-        new THREE.MeshStandardMaterial({
-          color: 0xd8d5ce,
-          roughness: 0.88,
-          metalness: 0.02,
-          side: THREE.DoubleSide,
-        }),
-      );
+      const sidewalkMat = new THREE.MeshStandardMaterial({
+        color: 0xb5b5b3,
+        roughness: 0.91,
+        metalness: 0.015,
+        side: THREE.DoubleSide,
+      });
+      whenTextureReady(WORLD_IMAGES.sidewalkConcrete, { wrap: 'both', anisotropy }, (picture) => {
+        picture.repeat.set(2, 1);
+        sidewalkMat.map = picture;
+        sidewalkMat.color.setHex(0xffffff);
+        sidewalkMat.needsUpdate = true;
+      });
+      return new THREE.Mesh(g, sidewalkMat);
     };
     worldGroup.add(buildSidewalk(-1));
     worldGroup.add(buildSidewalk(1));
@@ -1026,9 +1061,9 @@ export function buildTrackWorld(
   gantry.rotation.y = Math.atan2(startSample.tangent.x, startSample.tangent.z);
 
   const pillarMat = new THREE.MeshStandardMaterial({
-    color: isVolcanic ? 0x334155 : isGuadalajara ? 0x64748b : 0xcbd5e1,
-    roughness: 0.42,
-    metalness: 0.68,
+    color: isVolcanic ? 0x29313a : isGuadalajara ? 0x303841 : 0x3a4148,
+    roughness: 0.62,
+    metalness: 0.56,
   });
   const pillarGeo = new THREE.BoxGeometry(1.25, 11.5, 1.4);
   for (const side of [-1, 1]) {
@@ -1200,10 +1235,18 @@ export function buildTrackWorld(
     // 1. ESTADIO TECNOLÓGICO / ESTADIO OLÍMPICO UdeG (right alongside start straight!)
     const stadium = new THREE.Group();
     stadium.position.set(58, -0.7, -85);
-    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xe5e0d8, roughness: 0.82, metalness: 0.05 });
-    const seatingMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.65 }); // Classic red-gold UdeG stands
-    const roofTrimMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.45, metalness: 0.35 });
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.38, metalness: 0.72 });
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x4e5761, roughness: 0.92, metalness: 0.03 });
+    whenTextureReady(WORLD_IMAGES.concreteFacade, { wrap: 'both', anisotropy }, (picture) => {
+      const concreteMap = picture.clone();
+      concreteMap.repeat.set(1, 1);
+      concreteMap.needsUpdate = true;
+      concreteMat.map = concreteMap;
+      concreteMat.color.setHex(0xffffff);
+      concreteMat.needsUpdate = true;
+    });
+    const seatingMat = new THREE.MeshStandardMaterial({ color: 0x3b3033, roughness: 0.88 });
+    const roofTrimMat = new THREE.MeshStandardMaterial({ color: 0x1c242d, roughness: 0.72, metalness: 0.5 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x414b56, roughness: 0.55, metalness: 0.66 });
     const floodLightMat = new THREE.MeshStandardMaterial({
       color: 0xfffbeb,
       emissive: 0xfef3c7,
@@ -1219,7 +1262,7 @@ export function buildTrackWorld(
     concreteMat.side = THREE.DoubleSide;
     whenTextureReady(WORLD_IMAGES.stadiumFacade, { wrap: 'horizontal', anisotropy }, (picture) => {
       outerBowl.material = new THREE.MeshStandardMaterial({
-        color: 0xb8b8b8,
+        color: 0x888b90,
         map: picture,
         roughness: 0.85,
         side: THREE.DoubleSide,
@@ -1264,11 +1307,22 @@ export function buildTrackWorld(
 
     // 2. CAMPUS CUCEI UdeG & MODERNIST JALISCO TERRACOTTA/CONCRETE PAVILIONS (West flank)
     const brickMat = new THREE.MeshStandardMaterial({ color: 0xb4533c, roughness: 0.85, metalness: 0.04 });
+    const concreteFacadeMat = new THREE.MeshStandardMaterial({
+      color: 0x8c9096,
+      roughness: 0.84,
+      metalness: 0.08,
+    });
+    whenTextureReady(WORLD_IMAGES.concreteFacade, { wrap: 'both', anisotropy }, (picture) => {
+      picture.repeat.set(2, 1.5);
+      concreteFacadeMat.map = picture;
+      concreteFacadeMat.color.setHex(0xffffff);
+      concreteFacadeMat.needsUpdate = true;
+    });
     const glassBandMat = new THREE.MeshPhysicalMaterial({
-      color: 0x1e3a5f,
-      roughness: 0.14,
-      metalness: 0.6,
-      clearcoat: 0.9,
+      color: 0x27313e,
+      roughness: 0.22,
+      metalness: 0.48,
+      clearcoat: 0.72,
     });
     const cuceiBuildings: Array<{ x: number; z: number; w: number; h: number; d: number; ry: number; brick: boolean }> = [
       { x: -42, z: -25, w: 22, h: 13, d: 34, ry: 0.04, brick: true },
@@ -1286,7 +1340,7 @@ export function buildTrackWorld(
 
       const core = new THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>(
         createFacadeBox(b.w, b.h, b.d, 12),
-        b.brick ? brickMat : concreteMat,
+        b.brick ? brickMat : concreteFacadeMat,
       );
       core.position.y = b.h * 0.5;
       bGroup.add(core);
@@ -1348,7 +1402,7 @@ export function buildTrackWorld(
 
     const viaductDeck = new THREE.Mesh(
       new THREE.BoxGeometry(11.5, 2.2, 155),
-      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.62, metalness: 0.12 }),
+      new THREE.MeshStandardMaterial({ color: 0x58616b, roughness: 0.9, metalness: 0.08 }),
     );
     viaductDeck.position.y = 13.5;
     viaduct.add(viaductDeck);
@@ -1357,7 +1411,7 @@ export function buildTrackWorld(
     for (const side of [-1, 1]) {
       const stripe = new THREE.Mesh(
         new THREE.BoxGeometry(0.45, 1.35, 155),
-        new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.35 }),
+        new THREE.MeshStandardMaterial({ color: 0x174556, roughness: 0.62, metalness: 0.28 }),
       );
       stripe.position.set(side * 5.8, 14.8, 0);
       viaduct.add(stripe);
@@ -1373,13 +1427,13 @@ export function buildTrackWorld(
     // Sleek Guadalajara Línea 3 light-rail train silhouette atop the viaduct!
     const trainBody = new THREE.Mesh(
       new THREE.BoxGeometry(3.4, 3.4, 36),
-      new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.2, clearcoat: 0.8 }),
+      new THREE.MeshPhysicalMaterial({ color: 0x9ca7af, roughness: 0.42, metalness: 0.18, clearcoat: 0.48 }),
     );
     trainBody.position.set(-2.2, 16.4, -6);
     viaduct.add(trainBody);
     const trainStripe = new THREE.Mesh(
       new THREE.BoxGeometry(3.52, 0.95, 36.1),
-      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.3 }),
+      new THREE.MeshStandardMaterial({ color: 0x123f55, roughness: 0.52, metalness: 0.12 }),
     );
     trainStripe.position.set(-2.2, 15.6, -6);
     viaduct.add(trainStripe);
@@ -1455,17 +1509,17 @@ export function buildTrackWorld(
     if (validTrees.length > 0) {
       const trunkInst = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(0.3, 0.5, 5.2, 7),
-        new THREE.MeshStandardMaterial({ color: 0x5c3d28, roughness: 0.9 }),
+        new THREE.MeshStandardMaterial({ color: 0x40312b, roughness: 0.94 }),
         validTrees.length,
       );
       const canopyMain = new THREE.InstancedMesh(
         new THREE.DodecahedronGeometry(3.4, 1),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78 }),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94 }),
         validTrees.length,
       );
       const canopyTop = new THREE.InstancedMesh(
         new THREE.DodecahedronGeometry(2.3, 1),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.74 }),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96 }),
         validTrees.length,
       );
 
@@ -1486,8 +1540,8 @@ export function buildTrackWorld(
         dummy.updateMatrix();
         canopyTop.setMatrixAt(idx, dummy.matrix);
 
-        const baseHex = t.isJacaranda ? 0x8b5cf6 : 0x15803d;
-        const topHex = t.isJacaranda ? 0xa78bfa : 0x22c55e;
+        const baseHex = t.isJacaranda ? 0x33273e : 0x24342d;
+        const topHex = t.isJacaranda ? 0x43334c : 0x304038;
         tint.setHex(baseHex).multiplyScalar(t.shade);
         canopyMain.setColorAt(idx, tint);
         tint.setHex(topHex).multiplyScalar(t.shade);
